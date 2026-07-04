@@ -1,0 +1,19 @@
+apiVersion: infrastructure.example.com/v1alpha1
+kind: XVPC
+metadata:
+  name: dev-vpc  # 같은 이름도 네임스페이스가 다르면 가능
+  namespace: crossplane-system  # 네임스페이스 지정
+  labels:
+    environment: dev
+    team: team-a
+spec:
+  vpcConfig:
+    cidrBlock: "10.0.0.0/16"
+    enableDnsHostnames: true
+    enableDnsSupport: true
+    tags:
+      Project: "my-project"
+      Owner: "team-a"
+  region: "ap-northeast-2"
+  providerConfigRef:
+    name: "team-a-aws"

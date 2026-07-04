@@ -1,0 +1,86 @@
+{{- if .Values.awsBackend.enabled }}
+---
+# AWS EKS용 Backend Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.awsBackend.name }}
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "test-app.labels" . | nindent 4 }}
+    app: backend
+    cluster: aws
+spec:
+  replicas: {{ .Values.awsBackend.replicas }}
+  selector:
+    matchLabels:
+      app: backend
+      cluster: aws
+  template:
+    metadata:
+      labels:
+        app: backend
+        cluster: aws
+    spec:
+      containers:
+      - name: backend
+        image: {{ .Values.awsBackend.image }}
+        ports:
+        - containerPort: {{ .Values.awsBackend.targetPort }}
+        env:
+        - name: CLUSTER
+          value: "AWS-EKS"
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        volumeMounts:
+        - name: html
+          mountPath: /usr/share/nginx/html
+      volumes:
+      - name: html
+        configMap:
+          name: {{ .Values.awsBackend.name }}-html
+---
+# AWS EKS용 Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.awsBackend.name }}
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "test-app.labels" . | nindent 4 }}
+spec:
+  selector:
+    app: backend
+    cluster: aws
+  ports:
+  - port: {{ .Values.awsBackend.port }}
+    targetPort: {{ .Values.awsBackend.targetPort }}
+  type: ClusterIP
+---
+# AWS EKS용 HTML ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.awsBackend.name }}-html
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "test-app.labels" . | nindent 4 }}
+data:
+  index.html: |
+    <!DOCTYPE html>
+    <html>
+    <head><title>{{ .Values.awsBackend.html.title }}</title></head>
+    <body>
+        <h1>{{ .Values.awsBackend.html.heading }}</h1>
+        <p>Pod: ${POD_NAME}</p>
+        <p>Cluster: {{ .Values.awsBackend.html.cluster }}</p>
+        <p>Time: <span id="time"></span></p>
+        <script>document.getElementById('time').textContent = new Date().toLocaleString();</script>
+    </body>
+    </html>
+{{- end }}
+
+
+

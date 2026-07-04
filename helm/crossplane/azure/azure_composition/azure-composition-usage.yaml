@@ -1,0 +1,412 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xakscluster
+  labels:
+    provider: azure
+spec:
+  compositeTypeRef:
+    apiVersion: ai.cloud.exchange/v1alpha1
+    kind: XAKSCluster
+  mode: Pipeline
+  pipeline:
+  # Step 1: 고객별 인증 정보를 담은 ProviderConfig를 동적으로 생성 + Usage 리소스 추가
+  - step: create-dynamic-provider-config
+    functionRef:
+      name: crossplane-contrib-function-go-templating
+    input:
+      apiVersion: gotemplating.fn.crossplane.io/v1beta1
+      kind: GoTemplate
+      source: Inline
+      inline:
+        template: |
+          ---
+          apiVersion: meta.gotemplating.fn.crossplane.io/v1alpha1
+          kind: ExtraResources
+          requirements:
+            platform-service-principal:
+              apiVersion: v1
+              kind: Secret
+              matchLabels:
+                app: platform-azure
+          
+          {{- with .extraResources }}
+          {{- $platformSecrets := index . "platform-service-principal" }}
+          {{- if $platformSecrets.items }}
+          {{- range $i, $secretResource := $platformSecrets.items }}
+          {{- $platformClientId := index $secretResource.resource.data "clientId" | b64dec }}
+          {{- $platformClientSecret := index $secretResource.resource.data "clientSecret" | b64dec }}
+          {{- $customerInfo := $.observed.composite.resource.spec.customerConnectionInfo }}
+          {{- $clusterName := $.observed.composite.resource.spec.clusterName }}
+          {{- $compositeUID := $.observed.composite.resource.metadata.uid }}
+          {{- $compositeAPIVersion := $.observed.composite.resource.apiVersion }}
+          {{- $compositeKind := $.observed.composite.resource.kind }}
+          {{- $compositeName := $.observed.composite.resource.metadata.name }}
+          ---
+          # 1. Dynamic Secret (삭제 순서 보장을 위해 먼저 생성)
+          apiVersion: v1
+          kind: Secret
+          metadata:
+            name: {{ $clusterName }}-azure-creds
+            namespace: crossplane-system
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "customer-dynamic-secret"
+              crossplane.io/external-name: "{{ $clusterName }}-azure-creds"
+              gotemplating.fn.crossplane.io/ready: "True"  
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+              dependency-layer: "auth"
+          type: Opaque
+          data:
+            credentials: {{ printf "{\"clientId\":\"%s\",\"clientSecret\":\"%s\",\"subscriptionId\":\"%s\",\"tenantId\":\"%s\"}" $platformClientId $platformClientSecret $customerInfo.subscriptionId $customerInfo.tenantId | b64enc }}
+          ---
+          # 2. Dynamic ProviderConfig
+          apiVersion: azure.m.upbound.io/v1beta1
+          kind: ProviderConfig
+          metadata:
+            name: customer-{{ $clusterName }}-azure-config
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "customer-provider-config"
+              crossplane.io/external-name: "customer-{{ $clusterName }}-azure-config"
+              gotemplating.fn.crossplane.io/ready: "True"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+              dependency-layer: "auth"
+          spec:
+            credentials:
+              source: Secret
+              secretRef:
+                namespace: crossplane-system
+                name: {{ $clusterName }}-azure-creds
+                key: credentials
+          ---
+          # 3. Usage Resource: ProviderConfig가 Secret에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-provider-uses-secret
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "provider-uses-secret"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: v1
+              kind: Secret
+              resourceRef:
+                name: {{ $clusterName }}-azure-creds
+                namespace: crossplane-system
+            by:
+              apiVersion: azure.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $clusterName }}-azure-config
+          {{- end }}
+          {{- end }}
+          {{- end }}
+
+  # Step 2: Resource Group 생성
+  - step: create-resource-group
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: resource-group
+        base:
+          apiVersion: azure.m.upbound.io/v1beta1
+          kind: ResourceGroup
+          metadata:
+            labels:
+              dependency-layer: "foundation"
+          spec:
+            forProvider: {}
+            providerConfigRef:
+              kind: ProviderConfig
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-rg"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName 
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-azure-config"
+
+  # Step 3: 네트워킹 리소스 (VNet, Subnet) 생성
+  - step: create-network
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: virtual-network
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: VirtualNetwork
+          metadata:
+            labels:
+              dependency-layer: "foundation"
+          spec:
+            forProvider:
+              addressSpace: []
+              resourceGroupNameSelector:
+                matchControllerRef: true
+            providerConfigRef:
+              kind: ProviderConfig
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-vnet"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.network.vnetCidr
+          toFieldPath: spec.forProvider.addressSpace[0]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-azure-config"
+
+      - name: subnet
+        base:
+          apiVersion: network.azure.m.upbound.io/v1beta1
+          kind: Subnet
+          metadata:
+            labels:
+              dependency-layer: "foundation"
+          spec:
+            forProvider:
+              addressPrefixes: []
+              resourceGroupNameSelector:
+                matchControllerRef: true
+              virtualNetworkNameSelector:
+                matchControllerRef: true
+            providerConfigRef:
+              kind: ProviderConfig
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-subnet"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.network.subnetCidr
+          toFieldPath: spec.forProvider.addressPrefixes[0]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-azure-config"
+
+  # Step 4: AKS 클러스터 생성
+  - step: create-aks-cluster
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: aks-cluster
+        base:
+          apiVersion: containerservice.azure.m.upbound.io/v1beta1
+          kind: KubernetesCluster
+          metadata:
+            labels:
+              dependency-layer: "platform"
+          spec:
+            # 관리 정책 추가 (삭제 순서 제어에 도움)
+            forProvider:
+              resourceGroupNameSelector:
+                matchControllerRef: true
+              identity:
+                type: SystemAssigned
+              defaultNodePool:
+                name: default
+                vmSize: "Standard_D2s_v3"
+                autoScalingEnabled: true
+                vnetSubnetIdSelector:
+                  matchControllerRef: true
+            providerConfigRef:
+              kind: ProviderConfig
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.dnsPrefix
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.kubernetesVersion
+          toFieldPath: spec.forProvider.kubernetesVersion
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodePool.instanceType
+          toFieldPath: spec.forProvider.defaultNodePool.vmSize
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodePool.minNodes
+          toFieldPath: spec.forProvider.defaultNodePool.minCount
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodePool.maxNodes
+          toFieldPath: spec.forProvider.defaultNodePool.maxCount
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-azure-config"
+        # Status 필드를 XR로 전파
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.id
+          toFieldPath: status.clusterId
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.fqdn
+          toFieldPath: status.clusterEndpoint
+
+  # Step 5: Usage 리소스로 삭제 순서 보장
+  - step: create-usage-dependencies
+    functionRef:
+      name: crossplane-contrib-function-go-templating
+    input:
+      apiVersion: gotemplating.fn.crossplane.io/v1beta1
+      kind: GoTemplate
+      source: Inline
+      inline:
+        template: |
+          {{- $clusterName := .observed.composite.resource.spec.clusterName }}
+          {{- $compositeUID := .observed.composite.resource.metadata.uid }}
+          {{- $compositeAPIVersion := .observed.composite.resource.apiVersion }}
+          {{- $compositeKind := .observed.composite.resource.kind }}
+          {{- $compositeName := .observed.composite.resource.metadata.name }}
+          ---
+          # Usage 1: AKS가 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-cluster-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "cluster-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: azure.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $clusterName }}-azure-config
+                # FIXED: Removed namespace - ProviderConfig is cluster-scoped
+            by:
+              apiVersion: containerservice.azure.m.upbound.io/v1beta1
+              kind: KubernetesCluster
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "platform"
+          ---
+          # Usage 2: 네트워크 리소스들이 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-network-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "network-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: azure.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $clusterName }}-azure-config
+                # FIXED: Removed namespace - ProviderConfig is cluster-scoped
+            by:
+              apiVersion: network.azure.m.upbound.io/v1beta1
+              kind: VirtualNetwork
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "foundation"
+
+  - step: automatically-detect-ready-composed-resources
+    functionRef:
+      name: crossplane-contrib-function-auto-ready

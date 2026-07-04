@@ -1,0 +1,14 @@
+apiVersion: platform.example.org/v1alpha1
+kind: XS3Bucket
+metadata:
+  name: my-test-s3-bucket
+spec:
+  parameters:
+    bucketName: my-crossplane-test-bucket-20250824
+    region: ap-northeast-2
+    versioning: true
+    forceDestroy: true
+  providerConfigRef:
+    name: team-a-aws
+  compositionRef:
+    name: s3-basic

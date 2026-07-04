@@ -1,0 +1,36 @@
+apiVersion: platform.example.com/v1alpha1
+kind: XEKSCluster
+metadata:
+  name: my-dev-cluster
+  namespace: default
+spec:
+  # 클러스터 기본 정보
+  clusterName: my-dev-cluster
+  region: us-west-2
+  kubernetesVersion: "1.31"
+  
+  # VPC 설정
+  vpcCidr: "10.0.0.0/16"
+  subnetCidrs:
+    - "10.0.1.0/24"
+    - "10.0.2.0/24"
+  
+  # 노드 그룹 설정
+  nodeInstanceType: "t3.medium"
+  nodeCount: 2
+  minNodes: 2
+  maxNodes: 4
+  
+  # 네트워크 접근
+  endpointPrivateAccess: true
+  endpointPublicAccess: true
+  publicAccessCidrs:
+    - "0.0.0.0/0"
+  
+  # 선택적 필드들
+  keyPairName: "my-keypair"  # 선택사항
+  enableLogging: false
+  tags:
+    Environment: "dev"
+    Team: "platform"
+    Project: "eks-demo"

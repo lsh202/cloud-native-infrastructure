@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  # 이 이름은 deployment.yaml의 configMapRef.name과 반드시 일치해야 합니다.
+  name: backend-configmap
+  namespace: backend
+data:
+  # values.yaml 파일의 'configEnv:' 블록 전체를
+  # 이곳의 'data:' 섹션으로 그대로 가져와서 채웁니다.
+{{- (.Values.configEnv | toYaml) | nindent 2 }}

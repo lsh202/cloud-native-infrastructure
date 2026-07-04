@@ -1,0 +1,127 @@
+# --- Prometheus ---
+prometheus:
+  enabled: true
+  service:
+    type: NodePort
+    nodePort: 30092   # 필요 없으면 삭제(임의 할당)
+    port: 9090
+  prometheusSpec:
+    retention: 15d
+    scrapeInterval: 30s
+    evaluationInterval: 30s
+    externalLabels:
+      cluster: aws-ec2
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        cpu: 500m
+        memory: 2Gi
+    # Storage disabled for faster deployment
+    # storageSpec:
+    #   volumeClaimTemplate:
+    #     spec:
+    #       accessModes: ["ReadWriteOnce"]
+    #       storageClassName: gp2
+    #       resources:
+    #         requests:
+    #           storage: 20Gi
+
+# --- Alertmanager ---
+alertmanager:
+  enabled: true
+  service:
+    type: NodePort
+    nodePort: 30093
+    port: 9093
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 300m
+        memory: 512Mi
+    # Storage disabled for faster deployment
+    # storage:
+    #   volumeClaimTemplate:
+    #     spec:
+    #       accessModes: ["ReadWriteOnce"]
+    #       storageClassName: gp2
+    #       resources:
+    #         requests:
+    #           storage: 5Gi
+
+# --- Grafana ---
+grafana:
+  enabled: true
+  adminUser: admin
+  adminPassword: "changeme!"   # 운영은 Secret로 대체 권장
+  service:
+    type: NodePort
+    nodePort: 30090
+    port: 80                    # chart가 targetPort 3000으로 매핑해줌
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 300m
+      memory: 512Mi
+  sidecar:
+    dashboards:
+      enabled: true
+    datasources:
+      enabled: true
+
+# --- kube-state-metrics / node-exporter ---
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 150Mi
+    limits:
+      cpu: 200m
+      memory: 300Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 150m
+      memory: 128Mi
+
+# --- Kubernetes 컴포넌트 메트릭 ---
+kubeApiServer:
+  enabled: true
+
+kubeControllerManager:
+  enabled: true
+  service:
+    selector:
+      component: kube-controller-manager
+  endpoints: []   # 필요 시 직접 endpoint 지정
+
+kubeScheduler:
+  enabled: true
+  service:
+    selector:
+      component: kube-scheduler
+  endpoints: []   # 필요 시 직접 endpoint 지정
+
+kubeProxy:
+  enabled: false
+
+# --- 기본 룰(너무 시끄러우면 일부 off) ---
+defaultRules:
+  rules:
+    etcd: false
+    kubeProxy: false
+    kubeScheduler: true
+    kubeControllerManager: true
+    kubeApiserver: true

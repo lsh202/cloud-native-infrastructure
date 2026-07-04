@@ -1,0 +1,50 @@
+---
+# Istio Gateway
+apiVersion: networking.istio.io/v1beta1
+kind: Gateway
+metadata:
+  name: {{ .Values.istio.gateway.name }}
+  namespace: {{ .Values.istio.gateway.namespace }}
+spec:
+  selector:
+    istio: ingressgateway
+  servers:
+  - port:
+      number: {{ .Values.istio.gateway.port }}
+      name: http
+      protocol: {{ .Values.istio.gateway.protocol }}
+    hosts:
+    - "*"
+---
+# Istio VirtualService - 트래픽 분산
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ .Values.istio.virtualService.name }}
+  namespace: {{ .Values.istio.virtualService.namespace }}
+spec:
+  hosts:
+  {{- range .Values.istio.virtualService.hosts }}
+  - {{ . | quote }}
+  {{- end }}
+  gateways:
+  - {{ .Values.istio.gateway.name }}
+  http:
+  - route:
+    {{- if .Values.awsBackend.enabled }}
+    - destination:
+        host: {{ .Values.awsBackend.name }}.{{ .Values.namespace.name }}.svc.cluster.local
+        port:
+          number: {{ .Values.awsBackend.port }}
+      weight: {{ .Values.istio.virtualService.weight.aws }}
+    {{- end }}
+    {{- if .Values.gcpBackend.enabled }}
+    - destination:
+        host: {{ .Values.gcpBackend.name }}.{{ .Values.namespace.name }}.svc.cluster.local
+        port:
+          number: {{ .Values.gcpBackend.port }}
+      weight: {{ .Values.istio.virtualService.weight.gcp }}
+    {{- end }}
+
+
+

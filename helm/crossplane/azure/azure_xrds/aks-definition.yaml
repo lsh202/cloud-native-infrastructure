@@ -1,0 +1,94 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xaksclusters.ai.cloud.exchange
+spec:
+  group: ai.cloud.exchange
+  names:
+    kind: XAKSCluster
+    plural: xaksclusters
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            description: "Azure AKS Cluster를 생성하기 위한 명세"
+            properties:
+              clusterName:
+                type: string
+                description: "생성할 AKS 클러스터의 이름"
+              region:
+                type: string
+                description: "클러스터를 배포할 Azure 리전 (예: eastus, koreacentral)"
+              kubernetesVersion:
+                type: string
+                description: "쿠버네티스 버전 (예: 1.29.2)"
+              customerConnectionInfo:
+                type: object
+                description: "고객 Azure 계정 정보"
+                properties:
+                  subscriptionId:
+                    type: string
+                    description: "고객사의 Azure Subscription ID"
+                  tenantId:
+                    type: string
+                    description: "고객사의 Azure Tenant ID"
+                required:
+                - subscriptionId
+                - tenantId
+              network:
+                type: object
+                description: "클러스터 네트워킹 설정"
+                properties:
+                  vnetCidr:
+                    type: string
+                    default: "10.0.0.0/16"
+                  subnetCidr:
+                    type: string
+                    default: "10.0.1.0/24"
+              nodePool:
+                type: object
+                description: "기본 노드풀 설정"
+                properties:
+                  instanceType:
+                    type: string
+                    description: "노드 VM 크기 (예: Standard_D2s_v3)"
+                  nodeCount:
+                    type: integer
+                    description: "초기 노드 개수"
+                    default: 2
+                  minNodes:
+                    type: integer
+                    description: "오토스케일링 최소 노드 수"
+                    default: 1
+                  maxNodes:
+                    type: integer
+                    description: "오토스케일링 최대 노드 수"
+                    default: 3
+                required:
+                - instanceType
+              tags:
+                type: object
+                description: "리소스에 추가할 태그"
+                x-kubernetes-preserve-unknown-fields: true
+            required:
+            - clusterName
+            - region
+            - kubernetesVersion
+            - customerConnectionInfo
+            - network
+            - nodePool
+          status:
+            type: object
+            properties:
+              clusterId:
+                type: string
+                description: "AKS Cluster의 Azure Resource ID"
+              clusterEndpoint:
+                type: string
+                description: "AKS Cluster의 API 서버 엔드포인트"

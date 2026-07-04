@@ -1,0 +1,26 @@
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: azure-provider-config
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          # Pod에 Secret을 Volume으로 마운트
+          volumes:
+            - name: azure-creds
+              secret:
+                secretName: example-azure-secret
+          containers:
+            - name: package-runtime
+              # Azure 인증서 경로를 환경 변수로 명시적으로 지정
+              env:
+                - name: AZURE_CLIENT_CREDENTIALS_FILE
+                  value: /var/run/secrets/azure/credentials
+              # 마운트된 볼륨을 컨테이너 내부 경로에 연결
+              volumeMounts:
+                - name: azure-creds
+                  mountPath: /var/run/secrets/azure
+                  readOnly: true

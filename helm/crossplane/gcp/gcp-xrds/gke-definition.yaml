@@ -1,0 +1,122 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xgkeclusters.ai.cloud.exchange
+spec:
+  group: ai.cloud.exchange
+  names:
+    kind: XGKECluster
+    plural: xgkeclusters
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              # 고객 GCP 프로젝트 정보
+              customerProjectInfo:
+                type: object
+                properties:
+                  projectID:
+                    type: string
+                    description: "고객의 GCP Project ID"
+                  serviceAccountEmail:
+                    type: string
+                    description: "Crossplane이 impersonate할 Service Account 이메일"
+                  region:
+                    type: string
+                    description: "기본 리전"
+                    default: "asia-northeast3"
+                required:
+                - projectID
+                - serviceAccountEmail
+              
+              # 클러스터 기본 정보
+              clusterName:
+                type: string
+                description: "GKE 클러스터 이름"
+              kubernetesVersion:
+                type: string
+                description: "Kubernetes 버전"
+                default: "1.31"
+              
+              # 네트워크 설정
+              region:
+                type: string
+                description: "GKE 클러스터가 생성될 리전"
+                default: "asia-northeast3"
+              subnetCidr:
+                type: string
+                description: "서브넷 CIDR 블록"
+                default: "10.0.0.0/24"
+              podsCidr:
+                type: string
+                description: "Pod IP 범위"
+                default: "10.1.0.0/16"
+              servicesCidr:
+                type: string
+                description: "Service IP 범위"
+                default: "10.2.0.0/16"
+              
+              # 노드 풀 설정
+              nodeInstanceType:
+                type: string
+                description: "노드 인스턴스 타입"
+                default: "e2-medium"
+              nodeCount:
+                type: integer
+                description: "초기 노드 수"
+                default: 3
+              minNodes:
+                type: integer
+                description: "최소 노드 수"
+                default: 1
+              maxNodes:
+                type: integer
+                description: "최대 노드 수"
+                default: 5
+              
+              # 선택적 설정들
+              enableLogging:
+                type: boolean
+                description: "클러스터 로깅 활성화 여부"
+                default: true
+              enableNetworkPolicy:
+                type: boolean
+                description: "네트워크 정책 활성화 여부"
+                default: true
+              preemptibleNodes:
+                type: boolean
+                description: "프리엠티블 노드 사용 여부"
+                default: false
+              
+              # 태그
+              tags:
+                type: object
+                additionalProperties:
+                  type: string
+                description: "리소스에 적용할 태그"
+                
+            required:
+            - customerProjectInfo
+            - clusterName
+            
+          status:
+            type: object
+            properties:
+              clusterEndpoint:
+                type: string
+                description: "GKE 클러스터 엔드포인트"
+              clusterArn:
+                type: string
+                description: "GKE 클러스터 Self Link"
+              nodePoolStatus:
+                type: array
+                items:
+                  type: string
+                description: "노드 풀 상태"

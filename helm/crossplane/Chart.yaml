@@ -1,0 +1,11 @@
+apiVersion: v2
+name: crossplane
+description: Crossplane Helm Chart for Infrastructure as Code with UXP 2.0
+type: application
+version: 0.1.0
+appVersion: "2.0.1-up.1" 
+
+dependencies:
+  - name: crossplane
+    version: 2.0.1-up.1   
+    repository: https://charts.upbound.io/stable

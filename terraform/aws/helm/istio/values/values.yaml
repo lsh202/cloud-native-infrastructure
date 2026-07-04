@@ -1,0 +1,116 @@
+# 멀티클러스터 Istio 및 테스트 애플리케이션 통합 설정
+
+# Istiod 설정
+istiod:
+  enabled: true
+  global:
+    multiCluster:
+      enabled: true
+    network: "network1"
+  pilot:
+    env:
+      PILOT_ENABLE_MULTICLUSTER: "true"
+      PILOT_ENABLE_MULTICLUSTER_HEADLESS: "true"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+# Gateway 설정
+gateway:
+  enabled: true
+  service:
+    type: LoadBalancer
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+      service.beta.kubernetes.io/aws-load-balancer-scheme: "internet-facing"
+    ports:
+    - name: status-port
+      port: 15021
+      protocol: TCP
+      targetPort: 15021
+    - name: http2
+      port: 80
+      protocol: TCP
+      targetPort: 80
+    - name: https
+      port: 443
+      protocol: TCP
+      targetPort: 443
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# Kiali 설정
+kiali-server:
+  enabled: true
+  dashboard:
+    auth:
+      strategy: anonymous
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# 테스트 애플리케이션 설정
+testApp:
+  enabled: true
+  
+  # 네임스페이스 설정
+  namespace:
+    name: test-app
+    labels:
+      istio-injection: enabled
+
+  # AWS EKS용 Backend
+  awsBackend:
+    enabled: true
+    name: backend-aws
+    replicas: 2
+    image: nginx:alpine
+    port: 8080
+    targetPort: 80
+    html:
+      title: "AWS EKS"
+      heading: "AWS EKS Backend"
+      cluster: "AWS EKS"
+
+  # GCP GKE용 Backend
+  gcpBackend:
+    enabled: true
+    name: backend-gcp
+    replicas: 2
+    image: nginx:alpine
+    port: 8080
+    targetPort: 80
+    html:
+      title: "GCP GKE"
+      heading: "GCP GKE Backend"
+      cluster: "GCP GKE"
+
+  # Istio 설정
+  istio:
+    gateway:
+      name: simple-gateway
+      namespace: istio-system
+      port: 80
+      protocol: HTTP
+    
+    virtualService:
+      name: simple-vs
+      namespace: istio-system
+      hosts:
+        - "*"
+      weight:
+        aws: 50
+        gcp: 50

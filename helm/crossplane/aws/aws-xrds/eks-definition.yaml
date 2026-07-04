@@ -1,0 +1,124 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xeksclusters.ai.cloud.exchange
+spec:
+  group: ai.cloud.exchange
+  names:
+    kind: XEKSCluster
+    plural: xeksclusters
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              customerAccountInfo:
+                type: object
+                properties:
+                  accountId:
+                    type: string
+                    description: "Customer's AWS Account ID"
+                  assumeRoleARN:
+                    type: string
+                    description: "ARN of the role to assume in customer account"
+                  externalID:
+                    type: string
+                    description: "External ID for assume role"
+                 
+                required:
+                - accountId
+                - assumeRoleARN
+                - externalID
+              # 클러스터 기본 정보
+              clusterName:
+                type: string
+                description: "Name of the EKS cluster"
+              region:
+                type: string
+                description: "AWS region for the cluster"
+                default: "ap-northeast-2"
+              kubernetesVersion:
+                type: string
+                description: "Kubernetes version"
+                default: "1.31"
+              
+              # VPC 설정
+              vpcCidr:
+                type: string
+                description: "CIDR block for VPC"
+                default: "10.0.0.0/16"
+              subnetCidrs:
+                type: array
+                description: "CIDR blocks for subnets"
+                items:
+                  type: string
+                default: 
+                  - "10.0.1.0/24"
+                  - "10.0.2.0/24"
+              
+              # 노드 그룹 설정
+              nodeInstanceType:
+                type: string
+                description: "Instance type for worker nodes"
+                default: "t3.medium"
+              nodeCount:
+                type: integer
+                description: "Initial number of worker nodes"
+                default: 2
+              minNodes:
+                type: integer
+                description: "Minimum number of worker nodes"
+                default: 2
+              maxNodes:
+                type: integer
+                description: "Maximum number of worker nodes"
+                default: 4
+              
+              # 네트워크 접근
+              endpointPrivateAccess:
+                type: boolean
+                description: "Enable private API server endpoint"
+                default: true
+              endpointPublicAccess:
+                type: boolean
+                description: "Enable public API server endpoint"
+                default: true
+              publicAccessCidrs:
+                type: array
+                description: "CIDR blocks that can access public endpoint"
+                items:
+                  type: string
+                default:
+                  - "0.0.0.0/0"
+              
+              # 선택적 필드들
+              keyPairName:
+                type: string
+                description: "EC2 Key Pair name for SSH access"
+              enableLogging:
+                type: boolean
+                description: "Enable EKS control plane logging"
+                default: false
+              tags:
+                type: object
+                description: "Additional tags for resources"
+                additionalProperties:
+                  type: string
+            required:
+            - clusterName
+            - region
+          status:
+            type: object
+            properties:
+              clusterEndpoint:
+                type: string
+              clusterArn:
+                type: string
+              nodeGroupStatus:
+                type: string

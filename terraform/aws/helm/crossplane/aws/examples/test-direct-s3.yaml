@@ -1,0 +1,13 @@
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: test-direct-s3
+  annotations:
+    crossplane.io/external-name: test-direct-s3-123
+spec:
+  forProvider:
+    region: ap-northeast-2
+    forceDestroy: true
+  providerConfigRef:
+    name: team-a-aws
+    kind: ProviderConfig

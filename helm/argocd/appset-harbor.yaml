@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: infra-apps-harbor
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: harbor
+            namespace: harbor
+            repoURL: https://helm.goharbor.io
+            chart: harbor
+            version: "1.17.2"
+            valuesRepo: https://github.com/example/repo.git
+            valuesRevision: main
+            valuesPath: helm/harbor/values.yaml
+  template:
+    metadata:
+      name: '{{name}}'
+    spec:
+      project: default
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      sources:
+        - repoURL: '{{repoURL}}'
+          chart: '{{chart}}'
+          targetRevision: '{{version}}'
+          helm:
+            valueFiles:
+              - $values/{{valuesPath}}
+        - repoURL: '{{valuesRepo}}'
+          targetRevision: '{{valuesRevision}}'
+          ref: values
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

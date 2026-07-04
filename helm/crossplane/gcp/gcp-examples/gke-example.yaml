@@ -1,0 +1,39 @@
+apiVersion: ai.cloud.exchange/v1alpha1
+kind: XGKECluster
+metadata:
+  name: customer-seventh-helix-development
+  namespace: crossplane-system
+spec:
+  # 고객 GCP 프로젝트 정보
+  customerProjectInfo:
+    projectID: "example-gcp-project"
+    serviceAccountEmail: "crossplane-sa@example-gcp-project.iam.gserviceaccount.com"
+    region: "asia-northeast3"
+  
+  # 클러스터 기본 정보
+  clusterName: "gke-dev-cluster"
+  kubernetesVersion: "1.31"
+  
+  # 네트워크 설정
+  region: "asia-northeast3"
+  subnetCidr: "10.0.0.0/24"
+  podsCidr: "10.1.0.0/16"
+  servicesCidr: "10.2.0.0/16"
+  
+  # 노드 풀 설정
+  nodeInstanceType: "e2-medium"
+  nodeCount: 1
+  minNodes: 1
+  maxNodes: 5
+  
+  # 선택적 설정
+  enableLogging: true
+  enableNetworkPolicy: true
+  preemptibleNodes: false
+  
+  # 태그
+  tags:
+    Environment: "development"
+    Customer: "seventh-helix"
+    ManagedBy: "platform-team"
+    Purpose: "gke-testing"

@@ -1,0 +1,16 @@
+# Istiod (컨트롤 플레인) 설정
+# 기본 설정으로 설치할 경우 이 부분은 생략 가능
+istiod:
+  replicaCount: 1 # 고가용성을 위해 2 이상으로 설정 권장
+  
+# Ingress Gateway 설정
+gateways:
+  istio-ingressgateway:
+    enabled: true
+    # 클라우드 환경에서 로드밸런서 타입을 사용하도록 설정
+    # bare metal 환경에서는 NodePort나 ClusterIP를 사용
+    type: LoadBalancer 
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi

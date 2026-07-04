@@ -1,0 +1,28 @@
+# Crossplane UXP 2.0 기본 설정
+crossplane:
+  enabled: true
+  
+  # 이미지 설정 - Helm 차트 기본값과 일치
+  image:
+    repository: xpkg.upbound.io/upbound/crossplane
+    tag: "v2.0.1-up.1"
+    pullPolicy: IfNotPresent
+  # Configuration 패키지 설정
+  configuration:
+    packages: []
+  
+  # RBAC 설정
+  rbac:
+    create: true
+    
+  # 네임스페이스 설정
+  namespaceOverride: "crossplane-system"
+  
+  # 리소스 설정 - Helm 차트 기본값 사용
+  resourcesCrossplane:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi

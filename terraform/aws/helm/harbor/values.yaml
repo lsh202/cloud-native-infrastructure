@@ -1,0 +1,47 @@
+# 서비스 노출 방식: NodePort
+expose:
+  type: nodePort
+  tls:
+    enabled: false           # 데모/내부용. 운영은 true + 인증서 권장.
+  nodePort:
+    name: harbor
+    ports:
+      http:
+        port: 80
+        nodePort: 30085      # 보안그룹에서 이 포트 열기
+      https:
+        port: 443
+        nodePort: 30443      # 지금은 tls=false라 실사용 안 함
+
+# 외부 URL (포털/토큰 등에 쓰임)
+# NodePort일 때는 "http://<노드공인IP>:<http nodePort>"
+externalURL: "http://http://43.202.247.32:30085"
+
+# 관리자 비밀번호 (최초 admin 비번)
+harborAdminPassword: "ChangeMe!123"   # 운영은 Secret로 관리 권장
+
+# 영속화 (PVC). local-path 프로비저너 쓰는 네 환경에 맞춤
+persistence:
+  enabled: true
+  resourcePolicy: "keep"       # 삭제 시 PVC 보존(옵션)
+  storageClass: "local-path"
+  persistentVolumeClaim:
+    registry:
+      size: 20Gi
+    chartmuseum:
+      size: 5Gi
+    jobservice:
+      jobLog:
+        size: 1Gi
+    trivy:
+      size: 5Gi
+    database:
+      size: 10Gi
+    redis:
+      size: 2Gi
+
+# 내부 DB/Redis 사용(기본값). 외부로 뺄 수도 있음.
+database:
+  type: internal
+redis:
+  type: internal

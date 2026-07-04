@@ -1,0 +1,53 @@
+# helm/postgresql/values.yaml
+
+# PostgreSQL Image Configuration
+image:
+  registry: docker.io
+  repository: bitnami/postgresql
+  tag: 17.6.0-debian-12-r4
+
+# Authentication Configuration
+auth:
+  postgresPassword: "admin-password"  # 변경 필요
+  username: "keycloak"
+  password: "keycloak-password"  # 변경 필요
+  database: "keycloak"
+  # Secret을 사용하려면 다음과 같이 설정
+  # existingSecret: postgresql-secret
+  # secretKeys:
+  #   adminPasswordKey: postgres-password
+  #   userPasswordKey: keycloak-password
+
+# Primary PostgreSQL Configuration
+primary:
+  persistence:
+    enabled: false
+  
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+# PostgreSQL Configuration
+postgresql:
+  # 최대 연결 수
+  maxConnections: 100
+  # 공유 버퍼
+  sharedBuffers: 128MB
+  # 효과적인 캐시 크기
+  effectiveCacheSize: 512MB
+
+# Service Configuration
+service:
+  type: ClusterIP
+  port: 5432
+
+# Monitoring (선택사항)
+metrics:
+  enabled: false
+  # enabled: true
+  # serviceMonitor:
+  #   enabled: true

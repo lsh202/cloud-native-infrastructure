@@ -1,0 +1,128 @@
+# helm/keycloak/values.yaml
+
+image:
+  registry: docker.io
+  repository: bitnami/keycloak
+  tag: 26.3.3-debian-12-r0
+
+# 프로덕션 모드 활성화
+production: true
+
+# TLS 설정
+tls:
+  enabled: false  # Ingress에서 처리하므로 false
+
+# Hostname과 프록시 설정
+hostnameStrict: true
+proxyHeaders: "xforwarded"  # 이 라인이 중요!
+httpRelativePath: "/"
+
+auth:
+  adminUser: admin
+  adminPassword: "admin-password"
+
+postgresql:
+  enabled: false
+
+externalDatabase:
+  host: postgresql.database.svc.cluster.local
+  port: 5432
+  user: keycloak
+  database: keycloak
+  password: "keycloak-password"
+
+# 프로덕션 환경변수 설정
+extraEnvVars:
+  # Hostname 설정
+  - name: KC_HOSTNAME
+    value: "keycloak.kmkhm.shop"
+  - name: KC_HOSTNAME_STRICT
+    value: "true"
+  - name: KC_HOSTNAME_STRICT_HTTPS
+    value: "false"  # Ingress에서 TLS 처리
+  
+  # 프록시 설정 (HTTPS 처리)
+  - name: KC_PROXY
+    value: "edge"
+  - name: KC_PROXY_HEADERS
+    value: "xforwarded"
+  
+  # HTTP 설정
+  - name: KC_HTTP_ENABLED
+    value: "true"
+  - name: KC_HTTP_PORT
+    value: "8080"
+  
+  # 데이터베이스 설정
+  - name: KC_DB
+    value: "postgres"
+  - name: KC_DB_URL
+    value: "jdbc:postgresql://postgresql.database.svc.cluster.local:5432/keycloak"
+  - name: KC_DB_USERNAME
+    value: "keycloak"
+  - name: KC_DB_PASSWORD
+    value: "keycloak-password"
+
+# Service 설정 수정
+service:
+  type: ClusterIP  # NodePort 대신 ClusterIP
+  ports:
+    http: 80
+  headless:
+    annotations: {}
+
+# Health check 설정
+startupProbe:
+  enabled: true
+  initialDelaySeconds: 60
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 30
+
+livenessProbe:
+  enabled: true
+  initialDelaySeconds: 300
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  enabled: true
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 1
+  failureThreshold: 3
+
+resources:
+  requests:
+    cpu: 256m
+    memory: 512Mi
+  limits:
+    cpu: 512m   
+    memory: 1Gi  # 메모리 증가
+
+autoscaling:
+  enabled: false
+
+# Ingress 설정 개선
+ingress:
+  enabled: true
+  ingressClassName: "nginx"
+  hostname: "keycloak.kmkhm.shop"
+  path: "/"
+  pathType: Prefix
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/backend-protocol: "HTTP"
+    # 프록시 헤더 설정 추가
+    nginx.ingress.kubernetes.io/proxy-set-header: |
+      X-Forwarded-For $proxy_add_x_forwarded_for;
+      X-Forwarded-Proto $scheme;
+      X-Forwarded-Host $host;
+      X-Forwarded-Port $server_port;
+    # 버퍼 설정
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "16k"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+  tls: true

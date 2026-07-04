@@ -1,0 +1,99 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: s3-basic
+  labels:
+    provider: aws
+    service: s3
+    level: basic
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.org/v1alpha1
+    kind: XS3Bucket
+  
+  mode: Pipeline
+  pipeline:
+  - step: resources
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      # S3 Bucket (네임스페이스 리소스)
+      - name: bucket
+        base:
+          apiVersion: s3.aws.m.upbound.io/v1beta1
+          kind: Bucket
+          metadata:
+            annotations:
+              crossplane.io/external-name: ""
+          spec:
+            forProvider:
+              region: ap-northeast-2
+              forceDestroy: true
+            providerConfigRef:
+              name: team-a-aws
+              kind: ProviderConfig  # 클러스터 스코프 ProviderConfig 참조
+        patches:
+        # 버킷 이름 설정
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.bucketName
+          toFieldPath: metadata.annotations["crossplane.io/external-name"] 
+        # 지역 설정
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.region
+          toFieldPath: spec.forProvider.region
+        # forceDestroy 설정
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.forceDestroy
+          toFieldPath: spec.forProvider.forceDestroy
+        # ProviderConfig 참조 (클러스터 스코프)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.providerConfigRef.name
+          toFieldPath: spec.providerConfigRef.name
+        # Status로 ARN 반환
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.bucketArn
+        # Status로 Domain Name 반환
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.bucketDomainName
+          toFieldPath: status.bucketDomainName
+
+      # S3 Bucket Versioning (네임스페이스 리소스)
+      - name: bucket-versioning
+        base:
+          apiVersion: s3.aws.m.upbound.io/v1beta1
+          kind: BucketVersioning
+          spec:
+            forProvider:
+              bucket: ""
+              region: ap-northeast-2
+              versioningConfiguration:
+                status: "Suspended"
+            providerConfigRef:
+              name: team-a-aws
+              kind: ProviderConfig  # 클러스터 스코프 ProviderConfig 참조
+        patches:
+        # 버킷 참조
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.bucketName
+          toFieldPath: spec.forProvider.bucket
+        # 버전 관리 설정
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.parameters.versioning
+          toFieldPath: spec.forProvider.versioningConfiguration.status
+          transforms:
+          - type: convert
+            convert:
+              toType: string
+              
+          - type: map
+            map:
+              "true": "Enabled"    # string으로 처리
+              "false": "Suspended"
+        # ProviderConfig 참조 (클러스터 스코프)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.providerConfigRef.name
+          toFieldPath: spec.providerConfigRef.name

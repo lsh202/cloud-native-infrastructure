@@ -1,0 +1,48 @@
+# Terraform 상태 파일 및 백업
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Terraform 실행 계획 파일
+*.tfplan
+*.tfplan.*
+
+# Terraform 변수 파일 (민감한 정보 포함 시)
+*.tfvars
+*.tfvars.json
+!example.tfvars
+!terraform.tfvars.example
+
+# Terraform 플러그인 디렉토리
+.terraform/
+.terraform.lock.hcl*
+
+# Terraform 로그 파일
+terraform.log
+# AWS 자격 증명 및 설정
+*.pem
+*.key
+*credentials*
+.aws/
+aws-credentials.txt
+secrets.*
+*.secret
+.env
+.env.local
+
+# Terraform 상태 및 변수 파일
+*.tfstate*
+*.tfvars
+.terraform/
+
+# IDE 설정
+.idea/
+.vscode/
+.aider*
+
+# Kubernetes 시크릿 파일
+*-secret.yaml
+sealed-secrets/
+
+# 로그 파일
+*.log

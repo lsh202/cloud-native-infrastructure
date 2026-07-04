@@ -1,0 +1,546 @@
+---
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xeks-cluster
+  labels:
+    provider: upbound
+    cluster-type: eks
+spec:
+  compositeTypeRef:
+    apiVersion: platform.example.com/v1alpha1
+    kind: XEKSCluster
+
+  mode: Pipeline
+  pipeline:
+  - step: patch-and-transform
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      
+      # Cross-Account ProviderConfig 동적 생성 (맨 앞에 추가)
+      - name: customer-provider-config
+        base:
+          apiVersion: aws.crossplane.io/v1beta1
+          kind: ProviderConfig
+          spec:
+            credentials:
+              source: Secret
+              secretRef:
+                namespace: crossplane-system
+                name: platform-base-creds  # 우리 플랫폼의 기본 크리덴셜
+                key: credentials
+            assume_role:
+              role_arn: ""
+              external_id: ""
+              session_name: "crossplane-customer-session"
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerAccountInfo.accountId
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerAccountInfo.assumeRoleArn
+          toFieldPath: spec.assume_role.role_arn
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerAccountInfo.externalId
+          toFieldPath: spec.assume_role.external_id
+      
+      # VPC 생성
+      - name: vpc
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: VPC
+          spec:
+            forProvider:
+              cidrBlock: "10.0.0.0/16"
+              enableDnsHostnames: true
+              enableDnsSupport: true
+              tags:
+                Name: ""
+                kubernetes.io/role/elb: "1"
+            providerConfigRef:
+              name: team-a-aws
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerAccountInfo.accountId
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.vpcCidr
+          toFieldPath: spec.forProvider.cidrBlock
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-vpc"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerAccountInfo.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+          policy:
+            mergeOptions:
+              keepMapValues: true
+
+      # Internet Gateway
+      - name: internet-gateway
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: InternetGateway
+          spec:
+            forProvider:
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-igw"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      # VPC Gateway Attachment
+      - name: vpc-gateway-attachment
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: VPCGatewayAttachment
+          spec:
+            forProvider:
+              internetGatewayIdSelector:
+                matchControllerRef: true
+              vpcIdSelector:
+                matchControllerRef: true
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      # Subnet 1 (Public)
+      - name: subnet-1
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: Subnet
+          spec:
+            forProvider:
+              availabilityZone: "us-west-2a"
+              cidrBlock: "10.0.1.0/24"
+              mapPublicIPOnLaunch: true
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: ""
+                kubernetes.io/role/elb: "1"
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.subnetCidrs[0]
+          toFieldPath: spec.forProvider.cidrBlock
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-subnet-public-1"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.availabilityZone
+          transforms:
+          - type: string
+            string:
+              fmt: "%sa"
+
+      # Subnet 2 (Public)
+      - name: subnet-2
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: Subnet
+          spec:
+            forProvider:
+              availabilityZone: "us-west-2b"
+              cidrBlock: "10.0.2.0/24"
+              mapPublicIPOnLaunch: true
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: ""
+                kubernetes.io/role/elb: "1"
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.subnetCidrs[1]
+          toFieldPath: spec.forProvider.cidrBlock
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-subnet-public-2"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.availabilityZone
+          transforms:
+          - type: string
+            string:
+              fmt: "%sb"
+
+      # Route Table
+      - name: route-table
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: RouteTable
+          spec:
+            forProvider:
+              vpcIdSelector:
+                matchControllerRef: true
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-rt-public"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      # Route to Internet Gateway
+      - name: route
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: Route
+          spec:
+            forProvider:
+              routeTableIdSelector:
+                matchControllerRef: true
+              destinationCidrBlock: "0.0.0.0/0"
+              gatewayIdSelector:
+                matchControllerRef: true
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      # Route Table Associations
+      - name: route-table-association-1
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: RouteTableAssociation
+          spec:
+            forProvider:
+              routeTableIdSelector:
+                matchControllerRef: true
+              subnetIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  subnet: "1"
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      - name: route-table-association-2
+        base:
+          apiVersion: ec2.aws.upbound.io/v1beta1
+          kind: RouteTableAssociation
+          spec:
+            forProvider:
+              routeTableIdSelector:
+                matchControllerRef: true
+              subnetIdSelector:
+                matchControllerRef: true
+                matchLabels:
+                  subnet: "2"
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+
+      # EKS Cluster Service Role
+      - name: eks-cluster-role
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: Role
+          spec:
+            forProvider:
+              assumeRolePolicy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Effect": "Allow",
+                      "Principal": {
+                        "Service": "eks.amazonaws.com"
+                      },
+                      "Action": "sts:AssumeRole"
+                    }
+                  ]
+                }
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-cluster-role"
+
+      # EKS Cluster Service Role Policy Attachment
+      - name: eks-cluster-policy-attachment
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          spec:
+            forProvider:
+              policyArn: "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+              roleRef:
+                name: eks-cluster-role
+
+      # EKS Node Group Service Role
+      - name: eks-node-role
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: Role
+          spec:
+            forProvider:
+              assumeRolePolicy: |
+                {
+                  "Version": "2012-10-17",
+                  "Statement": [
+                    {
+                      "Effect": "Allow",
+                      "Principal": {
+                        "Service": "ec2.amazonaws.com"
+                      },
+                      "Action": "sts:AssumeRole"
+                    }
+                  ]
+                }
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-node-role"
+
+      # Node Group Role Policy Attachments
+      - name: eks-node-worker-policy
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          spec:
+            forProvider:
+              policyArn: "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+              roleRef:
+                name: eks-node-role
+
+      - name: eks-node-cni-policy
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          spec:
+            forProvider:
+              policyArn: "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
+              roleRef:
+                name: eks-node-role
+
+      - name: eks-node-ecr-policy
+        base:
+          apiVersion: iam.aws.upbound.io/v1beta1
+          kind: RolePolicyAttachment
+          spec:
+            forProvider:
+              policyArn: "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+              roleRef:
+                name: eks-node-role
+
+      # EKS Cluster
+      - name: eks-cluster
+        base:
+          apiVersion: eks.aws.upbound.io/v1beta2
+          kind: Cluster
+          spec:
+            forProvider:
+              version: "1.31"
+              roleArnRef:
+                name: eks-cluster-role
+              vpcConfig:
+                endpointPrivateAccess: true
+                endpointPublicAccess: true
+                publicAccessCidrs:
+                - "0.0.0.0/0"
+                subnetIdRefs:
+                - name: subnet-1
+                - name: subnet-2
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.kubernetesVersion
+          toFieldPath: spec.forProvider.version
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.endpointPrivateAccess
+          toFieldPath: spec.forProvider.vpcConfig.endpointPrivateAccess
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.endpointPublicAccess
+          toFieldPath: spec.forProvider.vpcConfig.endpointPublicAccess
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.publicAccessCidrs
+          toFieldPath: spec.forProvider.vpcConfig.publicAccessCidrs
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.enableLogging
+          toFieldPath: spec.forProvider.enabledClusterLogTypes
+          transforms:
+          - type: convert
+            convert:
+              toType: "object"
+          - type: map
+            map:
+              "true": ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+              "false": []
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+          policy:
+            mergeOptions:
+              keepMapValues: true
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.endpoint
+          toFieldPath: status.clusterEndpoint
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.arn
+          toFieldPath: status.clusterArn
+
+      # EKS Node Group
+      - name: eks-node-group
+        base:
+          apiVersion: eks.aws.upbound.io/v1beta2
+          kind: NodeGroup
+          spec:
+            forProvider:
+              clusterNameRef:
+                name: eks-cluster
+              nodeRoleArnRef:
+                name: eks-node-role
+              subnetIdRefs:
+              - name: subnet-1
+              - name: subnet-2
+              instanceTypes:
+              - "t3.medium"
+              capacityType: "ON_DEMAND"
+              scalingConfig:
+                desiredSize: 2
+                maxSize: 4
+                minSize: 2
+              updateConfig:
+                maxUnavailablePercentage: 25
+              tags:
+                Name: ""io/v1beta2
+          kind: NodeGroup
+          spec:
+            forProvider:
+              clusterNameSelector:
+                matchControllerRef: true
+              nodeRoleArnSelector:
+                matchControllerRef: true
+                matchLabels:
+                  role-type: "node"
+              subnetIdSelector:
+                matchControllerRef: true
+              instanceTypes:
+              - "t3.medium"
+              capacityType: "ON_DEMAND"
+              scalingConfig:
+                desiredSize: 2
+                maxSize: 4
+                minSize: 2
+              updateConfig:
+                maxUnavailablePercentage: 25
+              tags:
+                Name: ""
+        patches:
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-nodegroup"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodeInstanceType
+          toFieldPath: spec.forProvider.instanceTypes[0]
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodeCount
+          toFieldPath: spec.forProvider.scalingConfig.desiredSize
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.minNodes
+          toFieldPath: spec.forProvider.scalingConfig.minSize
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.maxNodes
+          toFieldPath: spec.forProvider.scalingConfig.maxSize
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.keyPairName
+          toFieldPath: spec.forProvider.remoteAccess.ec2SshKey
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.tags["Name"]
+          transforms:
+          - type: string
+            string:
+              fmt: "%s-nodegroup"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.tags
+          toFieldPath: spec.forProvider.tags
+          policy:
+            mergeOptions:
+              keepMapValues: true
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.status
+          toFieldPath: status.nodeGroupStatus
+
+  - step: auto-ready
+    functionRef:
+      name: crossplane-contrib-function-auto-ready

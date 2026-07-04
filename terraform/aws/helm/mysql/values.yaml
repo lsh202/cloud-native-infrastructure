@@ -1,0 +1,20 @@
+auth:
+  rootPassword: your-mysql-root-password
+  database: project
+  username: app
+  password: your-mysql-app-password
+
+architecture: standalone
+
+primary:
+  persistence:
+    enabled: false
+    accessModes:
+      - ReadWriteOnce
+    size: 20Gi
+  service:
+    type: NodePort
+    ports:
+      mysql: 3306          # 기본값이라 생략 가능
+    nodePorts:
+      mysql: 30082        # 원하는 NodePort

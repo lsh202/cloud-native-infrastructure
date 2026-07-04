@@ -1,0 +1,686 @@
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: xgke-cluster
+  labels:
+    provider: upbound
+    cluster-type: gke
+spec:
+  compositeTypeRef:
+    apiVersion: ai.cloud.exchange/v1alpha1
+    kind: XGKECluster
+
+  mode: Pipeline
+  pipeline:
+  
+  # Step 1: 동적 ProviderConfig 생성 (기존 gcp-secret 사용)
+  - step: create-dynamic-provider-config
+    functionRef:
+      name: crossplane-contrib-function-go-templating
+    input:
+      apiVersion: gotemplating.fn.crossplane.io/v1beta1
+      kind: GoTemplate
+      source: Inline
+      inline:
+        template: |
+          {{- $customerInfo := .observed.composite.resource.spec.customerProjectInfo }}
+          {{- $clusterName := .observed.composite.resource.spec.clusterName }}
+          {{- $compositeUID := .observed.composite.resource.metadata.uid }}
+          {{- $compositeAPIVersion := .observed.composite.resource.apiVersion }}
+          {{- $compositeKind := .observed.composite.resource.kind }}
+          {{- $compositeName := .observed.composite.resource.metadata.name }}
+          ---
+          # Dynamic ProviderConfig (기존 gcp-secret 사용)
+          apiVersion: gcp.m.upbound.io/v1beta1
+          kind: ProviderConfig
+          metadata:
+            name: customer-{{ $customerInfo.projectID }}-config
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "customer-provider-config"
+              crossplane.io/external-name: "customer-{{ $customerInfo.projectID }}-config"
+              gotemplating.fn.crossplane.io/ready: "True"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+              dependency-layer: "auth"
+          spec:
+            projectID: {{ $customerInfo.projectID }}
+            credentials:
+              source: ImpersonateServiceAccount
+              secretRef:
+                namespace: crossplane-system
+                name: gcp-secret
+                key: creds
+              impersonateServiceAccount:
+                name: {{ $customerInfo.serviceAccountEmail }}
+
+  # Step 2: 기본 네트워킹 인프라 생성 (VPC Network)
+  - step: create-network-foundation
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      # VPC Network - 모든 네트워킹의 기반
+      - name: vpc-network
+        base:
+          apiVersion: compute.gcp.m.upbound.io/v1beta1
+          kind: Network
+          metadata:
+            labels:
+              dependency-layer: "foundation"
+          spec:
+            forProvider:
+              autoCreateSubnetworks: false  # 수동으로 서브넷 생성
+              description: "GKE cluster VPC network"
+              project: ""
+            providerConfigRef:
+              kind: ProviderConfig
+              name: default
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-vpc"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.description
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "VPC network for %s GKE cluster"
+
+  # Step 3: 서브넷 생성 (VPC 생성 후)
+  - step: create-subnet
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      # Subnet
+      - name: gke-subnet
+        base:
+          apiVersion: compute.gcp.m.upbound.io/v1beta1
+          kind: Subnetwork
+          metadata:
+            labels:
+              dependency-layer: "foundation"
+          spec:
+            forProvider:
+              ipCidrRange: "10.0.0.0/24"
+              region: "asia-northeast3"
+              networkRef:
+                name: ""  # VPC network 참조 (원본 방식 유지)
+              privateIpGoogleAccess: true
+              project: ""
+              # Secondary IP ranges for GKE pods and services
+              secondaryIpRange:
+              - rangeName: "pods"
+                ipCidrRange: "10.1.0.0/16"
+              - rangeName: "services"
+                ipCidrRange: "10.2.0.0/16"
+            providerConfigRef:
+              name: default
+              kind: ProviderConfig
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-subnet"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.networkRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-vpc"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.subnetCidr
+          toFieldPath: spec.forProvider.ipCidrRange
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.region
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.podsCidr
+          toFieldPath: spec.forProvider.secondaryIpRange[0].ipCidrRange
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.servicesCidr
+          toFieldPath: spec.forProvider.secondaryIpRange[1].ipCidrRange
+
+  # Step 4: Service Account 생성 (GKE 노드용)
+  - step: create-service-account
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      # GKE Node Service Account
+      - name: gke-node-sa
+        base:
+          apiVersion: cloudplatform.gcp.m.upbound.io/v1beta1
+          kind: ServiceAccount
+          metadata:
+            labels:
+              dependency-layer: "auth"
+          spec:
+            forProvider:
+              displayName: "GKE Node Service Account"
+              project: ""
+            providerConfigRef:
+              name: default
+              kind: ProviderConfig
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-node-sa"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.project
+
+  - step: grant-sa-user-role
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: gke-node-sa-iam-binding
+        base:
+          apiVersion: cloudplatform.gcp.m.upbound.io/v1beta1
+          kind: ServiceAccountIAMMember
+          metadata:
+            labels:
+              dependency-layer: "auth"
+          spec:
+            forProvider:
+              serviceAccountId: "" 
+              role: "roles/iam.serviceAccountUser"
+              member: ""
+            providerConfigRef:
+              name: default
+              kind: ProviderConfig
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+            - type: string
+              string:
+                type: Format
+                fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+            - type: string
+              string:
+                type: Format
+                fmt: "%s-node-sa-iam-binding"
+        - type: CombineFromComposite
+          toFieldPath: spec.forProvider.serviceAccountId
+          combine:
+            variables:
+              - fromFieldPath: spec.customerProjectInfo.projectID
+              - fromFieldPath: spec.clusterName
+              - fromFieldPath: spec.customerProjectInfo.projectID
+            strategy: string
+            string:
+              fmt: "projects/%s/serviceAccounts/%s-node-sa@%s.iam.gserviceaccount.com"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.serviceAccountEmail
+          toFieldPath: spec.forProvider.member
+          transforms:
+            - type: string
+              string:
+                type: Format
+                fmt: "serviceAccount:%s"
+
+  # Step 5: GKE 클러스터 생성 (서브넷과 SA 준비 후)
+  - step: create-gke-cluster
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: gke-cluster
+        base:
+          apiVersion: container.gcp.m.upbound.io/v1beta1
+          kind: Cluster
+          metadata:
+            labels:
+              dependency-layer: "platform"
+          spec:
+            forProvider:
+              nodeConfig:
+                serviceAccountRef:
+                  name: ""  # 원본 방식 유지
+              location: "asia-northeast3"  # Regional cluster
+              removeDefaultNodePool: true  # 기본 노드풀 제거
+              project: ""
+              
+              # 네트워크 설정 (원본 Ref 방식 유지)
+              networkRef:
+                name: ""
+              subnetworkRef:
+                name: ""
+              
+              # IP Alias 설정 (Secondary ranges 사용)
+              ipAllocationPolicy:
+                clusterSecondaryRangeName: "pods"
+                servicesSecondaryRangeName: "services"
+              
+              # 클러스터 설정
+              initialNodeCount: 1
+              minMasterVersion: "1.31"
+              
+              # 접근 제어
+              masterAuth:
+                clientCertificateConfig:
+                  issueClientCertificate: false
+              
+              # Workload Identity 활성화 (권장)
+              workloadIdentityConfig:
+                workloadPool: ""  # PROJECT_ID.svc.id.goog
+              
+              # 네트워크 정책 활성화
+              networkPolicy:
+                enabled: true
+                provider: "CALICO"
+              
+              # 로깅 설정
+              loggingService: "logging.googleapis.com/kubernetes"
+              monitoringService: "monitoring.googleapis.com/kubernetes"
+              deletionProtection: false
+            providerConfigRef:
+              name: default
+              kind: ProviderConfig
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.nodeConfig.serviceAccountRef.name
+          transforms:
+            - type: string
+              string:
+                type: Format
+                fmt: "%s-node-sa"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.networkRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-vpc"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.subnetworkRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-subnet"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.kubernetesVersion
+          toFieldPath: spec.forProvider.minMasterVersion
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.workloadIdentityConfig.workloadPool
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s.svc.id.goog"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.enableLogging
+          toFieldPath: spec.forProvider.loggingService
+          transforms:
+          - type: convert
+            convert:
+              toType: "string"
+          - type: map
+            map:
+              "true": "logging.googleapis.com/kubernetes"
+              "false": "none"
+        # Status 필드로 클러스터 정보 반환
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.endpoint
+          toFieldPath: status.clusterEndpoint
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.selfLink
+          toFieldPath: status.clusterArn
+
+  # Step 6: GKE Node Pool 생성 (클러스터 생성 후)
+  - step: create-node-pool
+    functionRef:
+      name: upbound-function-patch-and-transform
+    input:
+      apiVersion: pt.fn.crossplane.io/v1beta1
+      kind: Resources
+      resources:
+      - name: gke-node-pool
+        base:
+          apiVersion: container.gcp.m.upbound.io/v1beta1
+          kind: NodePool
+          metadata:
+            labels:
+              dependency-layer: "platform"
+          spec:
+            forProvider:
+              clusterRef:
+                name: ""  # 원본 Ref 방식 유지
+              location: "asia-northeast3"
+              project: ""
+              
+              # 노드 설정
+              nodeConfig:
+                machineType: "e2-medium"
+                diskSizeGb: 100
+                diskType: "pd-standard"
+                preemptible: false
+                
+                # Service Account (원본 Ref 방식 유지)
+                serviceAccountRef:
+                  name: ""
+                
+                # OAuth scopes
+                oauthScopes:
+                - "https://www.googleapis.com/auth/cloud-platform"
+                
+                # 메타데이터
+                metadata:
+                  disable-legacy-endpoints: "true"
+              
+              # 자동 스케일링
+              initialNodeCount: 1
+              
+              autoscaling:
+                minNodeCount: 1
+                maxNodeCount: 5
+                
+              
+              # 업그레이드 설정
+              upgradeSettings:
+                maxSurge: 1
+                maxUnavailable: 0
+              
+              # 관리 설정
+              management:
+                autoRepair: true
+                autoUpgrade: true
+                
+            providerConfigRef:
+              name: default
+              kind: ProviderConfig
+        patches:
+        # ProviderConfig 이름 패치 (동적 이름 사용)
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.providerConfigRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "customer-%s-config"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodeCount
+          toFieldPath: spec.forProvider.initialNodeCount
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: metadata.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-nodepool"
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.clusterRef.name
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.customerProjectInfo.projectID
+          toFieldPath: spec.forProvider.project
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.region
+          toFieldPath: spec.forProvider.location
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.nodeInstanceType
+          toFieldPath: spec.forProvider.nodeConfig.machineType
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.minNodes
+          toFieldPath: spec.forProvider.autoscaling.minNodeCount
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.maxNodes
+          toFieldPath: spec.forProvider.autoscaling.maxNodeCount
+        - type: FromCompositeFieldPath
+          fromFieldPath: spec.clusterName
+          toFieldPath: spec.forProvider.nodeConfig.serviceAccountRef.name
+          transforms:
+          - type: string
+            string:
+              type: Format
+              fmt: "%s-node-sa"
+        - type: ToCompositeFieldPath
+          fromFieldPath: status.atProvider.instanceGroupUrls
+          toFieldPath: status.nodePoolStatus
+
+  # Step 7: Usage 리소스로 삭제 순서 보장
+  - step: create-usage-dependencies
+    functionRef:
+      name: crossplane-contrib-function-go-templating
+    input:
+      apiVersion: gotemplating.fn.crossplane.io/v1beta1
+      kind: GoTemplate
+      source: Inline
+      inline:
+        template: |
+          {{- $clusterName := .observed.composite.resource.spec.clusterName }}
+          {{- $projectID := .observed.composite.resource.spec.customerProjectInfo.projectID }}
+          {{- $compositeUID := .observed.composite.resource.metadata.uid }}
+          {{- $compositeAPIVersion := .observed.composite.resource.apiVersion }}
+          {{- $compositeKind := .observed.composite.resource.kind }}
+          {{- $compositeName := .observed.composite.resource.metadata.name }}
+          ---
+          # Usage 1: GKE 클러스터가 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-cluster-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "cluster-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: gcp.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $projectID }}-config
+            by:
+              apiVersion: container.gcp.m.upbound.io/v1beta1
+              kind: Cluster
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "platform"
+          ---
+          # Usage 2: NodePool이 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-nodepool-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "nodepool-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: gcp.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $projectID }}-config
+            by:
+              apiVersion: container.gcp.m.upbound.io/v1beta1
+              kind: NodePool
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "platform"
+          ---
+          # Usage 3: 네트워크 리소스들이 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-network-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "network-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: gcp.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $projectID }}-config
+            by:
+              apiVersion: compute.gcp.m.upbound.io/v1beta1
+              kind: Network
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "foundation"
+          ---
+          # Usage 4: Service Account가 ProviderConfig에 의존한다고 명시
+          apiVersion: protection.crossplane.io/v1beta1
+          kind: Usage
+          metadata:
+            name: {{ $clusterName }}-sa-uses-provider
+            annotations:
+              gotemplating.fn.crossplane.io/composition-resource-name: "sa-uses-provider"
+            ownerReferences:
+            - apiVersion: {{ $compositeAPIVersion }}
+              kind: {{ $compositeKind }}
+              name: {{ $compositeName }}
+              uid: {{ $compositeUID }}
+              controller: true
+              blockOwnerDeletion: true
+            labels:
+              crossplane.io/composite: {{ $compositeName }}
+          spec:
+            replayDeletion: true
+            of:
+              apiVersion: gcp.m.upbound.io/v1beta1
+              kind: ProviderConfig
+              resourceRef:
+                name: customer-{{ $projectID }}-config
+            by:
+              apiVersion: cloudplatform.gcp.m.upbound.io/v1beta1
+              kind: ServiceAccount
+              resourceSelector:
+                matchControllerRef: true
+                matchLabels:
+                  dependency-layer: "auth"
+
+  # Final Step: Auto Ready 체크
+  - step: auto-ready
+    functionRef:
+      name: crossplane-contrib-function-auto-ready

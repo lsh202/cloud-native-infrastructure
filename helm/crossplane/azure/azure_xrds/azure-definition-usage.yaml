@@ -1,0 +1,65 @@
+apiVersion: apiextensions.crossplane.io/v2
+kind: CompositeResourceDefinition
+metadata:
+  name: xaksclusters.platform.example.com
+spec:
+  group: platform.example.com
+  names:
+    kind: XAKSCluster
+    plural: xaksclusters
+  defaultCompositeDeletePolicy: Foreground
+  versions:
+  - name: v1alpha1
+    served: true
+    referenceable: true
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          spec:
+            type: object
+            properties:
+              clusterName:
+                type: string
+              region:
+                type: string
+              kubernetesVersion:
+                type: string
+              customerConnectionInfo:
+                type: object
+                properties:
+                  subscriptionId:
+                    type: string
+                  tenantId:
+                    type: string
+              network:
+                type: object
+                properties:
+                  vnetCidr:
+                    type: string
+                  subnetCidr:
+                    type: string
+              nodePool:
+                type: object
+                properties:
+                  instanceType:
+                    type: string
+                  minNodes:
+                    type: integer
+                  maxNodes:
+                    type: integer
+              tags:
+                type: object
+                additionalProperties:
+                  type: string
+            required:
+            - clusterName
+            - region
+            - customerConnectionInfo
+          status:
+            type: object
+            properties:
+              clusterId:
+                type: string
+              clusterEndpoint:
+                type: string

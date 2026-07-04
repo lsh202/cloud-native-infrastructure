@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Values.namespace.name }}
+  labels:
+    {{- include "test-app.labels" . | nindent 4 }}
+    {{- toYaml .Values.namespace.labels | nindent 4 }}
+
+
+

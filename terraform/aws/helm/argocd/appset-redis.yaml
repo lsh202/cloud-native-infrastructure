@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: redis-apps
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: redis
+            namespace: redis
+            chart: redis
+            repoURL: https://charts.bitnami.com/bitnami
+            version: 19.6.1   # 최신 안정화 버전, 필요시 업데이트
+            valuesRepo: https://github.com/Iac-Intra-project/infra.git
+            valuesPath: helm/redis/values.yaml
+            valuesRevision: main
+  template:
+    metadata:
+      name: '{{name}}'
+    spec:
+      project: default
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      sources:
+        - repoURL: '{{repoURL}}'
+          chart: '{{chart}}'
+          targetRevision: '{{version}}'
+          helm:
+            valueFiles:
+              - $values/{{valuesPath}}
+        - repoURL: '{{valuesRepo}}'
+          targetRevision: '{{valuesRevision}}'
+          ref: values
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

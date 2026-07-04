@@ -1,0 +1,12 @@
+dependencies:
+- name: istiod
+  repository: https://istio-release.storage.googleapis.com/charts
+  version: 1.27.0
+- name: gateway
+  repository: https://istio-release.storage.googleapis.com/charts
+  version: 1.27.0
+- name: kiali-server
+  repository: https://kiali.org/helm-charts
+  version: 2.14.0
+digest: sha256:e47c3a3e14165480857ebd72ea65b1db9256e978e9e6db6e567fc1523a525b60
+generated: "2025-08-25T07:28:59.314621758Z"

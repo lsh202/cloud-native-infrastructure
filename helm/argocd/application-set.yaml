@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: infra-apps
+  namespace: argocd
+spec:
+  generators:
+    - git:
+        repoURL: https://github.com/example/repo.git
+        revision: main
+        directories:
+          - path: helm/backend
+  template:
+    metadata:
+      # 앱 이름을 폴더명으로 = backend
+      name: '{{path.basename}}'
+      annotations:
+        argocd-image-updater.argoproj.io/image-list: backend=kmkhm/kotlin
+        argocd-image-updater.argoproj.io/backend.update-strategy: newest-build
+        argocd-image-updater.argoproj.io/backend.helm.image-name: image.repository
+        argocd-image-updater.argoproj.io/backend.helm.image-tag: image.tag
+        argocd-image-updater.argoproj.io/write-back-method: git:secret:argocd/git-creds
+        argocd-image-updater.argoproj.io/write-back-target: 'helmvalues:/helm/backend/values.yaml'
+        argocd-image-updater.argoproj.io/git-branch: main
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/Iac-Intra-project/infra.git
+        targetRevision: main
+        path: '{{path}}'      # helm/backend
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{path.basename}}'  # backend 네임스페이스
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true

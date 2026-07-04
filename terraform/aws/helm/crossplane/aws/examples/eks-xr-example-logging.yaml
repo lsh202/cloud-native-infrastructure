@@ -1,0 +1,90 @@
+---
+apiVersion: platform.example.com/v1alpha1
+kind: XEKSCluster
+metadata:
+  name: customer-abc-development
+  namespace: crossplane-system
+spec:
+  # 고객 AWS 계정 정보 (여기에 실제 값을 채우세요)
+  customerAccountInfo:
+    accountId: ""  # 고객의 AWS Account ID (예: "123456789012")
+    assumeRoleArn: ""  # 고객이 생성한 Cross-Account Role ARN (예: "arn:aws:iam::123456789012:role/CrossplaneAssumeRole")
+    externalId: ""  # 고객과 협의한 External ID (예: "customer-abc-unique-key-2024")
+    region: ""  # 리소스를 생성할 AWS 리전 (예: "us-west-2")
+  
+  # 클러스터 기본 정보
+  clusterName: ""  # EKS 클러스터 이름 (예: "customer-abc-dev-cluster")
+  kubernetesVersion: "1.31"
+  
+  # VPC 설정
+  vpcCidr: "10.0.0.0/16"
+  subnetCidrs:
+    - "10.0.1.0/24"
+    - "10.0.2.0/24"
+  
+  # 노드 그룹 설정
+  nodeInstanceType: "t3.medium"
+  nodeCount: 2
+  minNodes: 2
+  maxNodes: 4
+  
+  # 네트워크 접근
+  endpointPrivateAccess: true
+  endpointPublicAccess: true
+  publicAccessCidrs:
+    - "0.0.0.0/0"  # 또는 고객의 특정 CIDR
+  
+  # 선택적 필드들
+  keyPairName: ""  # 고객 계정의 EC2 Key Pair (예: "customer-abc-keypair")
+  enableLogging: false
+  providerConfigName: "team-a-aws"  # 이 필드는 이제 사용되지 않음 (동적 생성됨)
+  tags:
+    Environment: "development"
+    Customer: "abc-company"
+    ManagedBy: "platform-team"
+
+---
+# 프로덕션 환경 예제
+apiVersion: platform.example.com/v1alpha1
+kind: XEKSCluster
+metadata:
+  name: customer-xyz-production
+  namespace: default
+spec:
+  # 고객 AWS 계정 정보 (여기에 실제 값을 채우세요)
+  customerAccountInfo:
+    accountId: ""  # 다른 고객의 AWS Account ID
+    assumeRoleArn: ""  # 해당 고객의 Cross-Account Role ARN
+    externalId: ""  # 해당 고객의 External ID
+    region: "us-east-1"
+  
+  # 클러스터 기본 정보
+  clusterName: ""  # 프로덕션 클러스터 이름
+  kubernetesVersion: "1.30"  # 안정화된 버전 사용
+  
+  # VPC 설정 - 더 큰 네트워크
+  vpcCidr: "10.1.0.0/16"
+  subnetCidrs:
+    - "10.1.1.0/24"
+    - "10.1.2.0/24"
+  
+  # 노드 그룹 설정 - 프로덕션용
+  nodeInstanceType: "t3.large"
+  nodeCount: 3
+  minNodes: 3
+  maxNodes: 10
+  
+  # 네트워크 접근 - 보안 강화
+  endpointPrivateAccess: true
+  endpointPublicAccess: true
+  publicAccessCidrs:
+    - "203.0.113.0/24"  # 고객의 특정 IP 대역만
+  
+  # 선택적 필드들
+  keyPairName: ""  # 프로덕션용 Key Pair
+  enableLogging: false  # 프로덕션에서는 로깅 활성화
+  tags:
+    Environment: "production"
+    Customer: "xyz-company"
+    ManagedBy: "platform-team"
+    CostCenter: "engineering"

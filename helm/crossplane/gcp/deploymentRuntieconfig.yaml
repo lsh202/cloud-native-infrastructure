@@ -1,0 +1,26 @@
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: gcp-provider-config
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          # Pod에 Secret을 Volume으로 마운트
+          volumes:
+            - name: gcp-creds
+              secret:
+                secretName: example-gcp-secret
+          containers:
+            - name: package-runtime
+              # GCP 인증서 경로를 환경 변수로 명시적으로 지정
+              env:
+                - name: GOOGLE_APPLICATION_CREDENTIALS
+                  value: /var/run/secrets/gcp/creds
+              # 마운트된 볼륨을 컨테이너 내부 경로에 연결
+              volumeMounts:
+                - name: gcp-creds
+                  mountPath: /var/run/secrets/gcp
+                  readOnly: true

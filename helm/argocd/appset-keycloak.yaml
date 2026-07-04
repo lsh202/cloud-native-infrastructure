@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: keycloak
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - name: keycloak
+            namespace: keycloak
+            chart: keycloak
+            repoURL: https://charts.bitnami.com/bitnami
+            version: 25.2.0
+            valuesRepo: https://github.com/example/repo.git
+            valuesPath: helm/keycloak/values.yaml
+            valuesRevision: main
+  template:
+    metadata:
+      name: '{{name}}'
+    spec:
+      project: default
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{namespace}}'
+      sources:
+        - repoURL: '{{repoURL}}'
+          chart: '{{chart}}'
+          targetRevision: '{{version}}'
+          helm:
+            valueFiles:
+              - $values/{{valuesPath}}
+        - repoURL: '{{valuesRepo}}'
+          targetRevision: '{{valuesRevision}}'
+          ref: values
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - SkipDryRunOnMissingResource=true

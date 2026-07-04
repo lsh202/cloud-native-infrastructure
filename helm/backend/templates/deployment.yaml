@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: backend
+spec:
+  replicas: 2 # (values.yaml을 사용하려면 {{ .Values.replicaCount }} 로 변경해야 함)
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+        - name: backend
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: Always # (Values.yaml을 따르려면 {{ .Values.image.pullPolicy }})
+          ports:
+            - containerPort: 8080
+          # ConfigMap 및 Secret에서 환경 변수 전체 주입
+          envFrom:
+            # 1. values.yaml의 "configEnv" 섹션으로부터 생성된 ConfigMap 참조
+            #    (참고: 이 ConfigMap을 생성하는 'templates/configmap.yaml' 파일이 Chart에 필요합니다)
+            - configMapRef:
+                name: backend-configmap # (Helm이 'configEnv' 값으로 생성할 ConfigMap 이름)
+            
+            # 2. values.yaml의 "existingJwtSecret.name"으로부터 JWT Secret을 주입
+            - secretRef:
+                name: {{ .Values.existingJwtSecret.name }} # (backend-jwt-secrets)
+          volumeMounts:
+          - name: kubeconfig-volume  # (아래 volumes.name과 일치)
+            # 🚨 Java가 찾는 정확한 '파일' 경로
+            mountPath: /root/.kube/config 
+            # 🚨 볼륨(Secret)에서 'config'라는 키(파일)만 가져와서 마운트
+            subPath: config         
+            readOnly: true # (권장) 읽기 전용으로 마운트
+
+          # DB 설정
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://db.example.com:5432/pg"
+            
+            # DB Username 설정 (Secret 참조)
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: backend-db-root-creds # 2번에서 만든 Secret 이름
+                  key: db-user                 # 그 Secret 안의 Key
+            
+            # DB Password 설정 (Secret 참조)
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: backend-db-root-creds # 2번에서 만든 Secret 이름
+                  key: db-pass                 # 그 Secret 안의 Key
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: "org.postgresql.Driver"
+            - name: SPRING_JPA_DATABASE_PLATFORM
+              value: "org.hibernate.dialect.PostgreSQLDialect"
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "create"
+      volumes:
+      - name: kubeconfig-volume # (위 volumeMounts.name과 일치)
+        secret:
+          # 1단계에서 만든 Secret 이름
+          secretName: my-kubeconfig-secret 
