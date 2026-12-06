@@ -15,5 +15,3 @@ CloudExchange는 사용자가 웹에서 AWS, Azure, GCP 리소스를 신청할 �
 3. [terraform/api](terraform/api)에서 API Gateway와 내부 ALB를 연결합니다. 이 단계를 마지막에 둔 이유는 Argo CD가 백엔드 Ingress를 적용하고 AWS Load Balancer Controller가 ALB를 만든 뒤에야 Terraform이 그 리스너를 조회할 수 있기 때문입니다.
 
 고객이 신청할 수 있는 리소스 종류와 생성 방식은 [helm/crossplane](helm/crossplane)에 정의했습니다. 고객 계정의 접근 권한을 준비하는 스크립트는 [AWS](aws-customer-setup), [Azure](azure-customer-setup), [GCP](gcp-customer-setup) 폴더에 나누어 두었습니다. [reference/crossplane-earlier](reference/crossplane-earlier)에는 이전 정의를 비교용으로 보관합니다.
-
-이 브랜치는 기존 프로젝트의 코드를 검토하기 쉽도록 정리한 버전입니다. Terraform 구성 검증과 Helm 차트 렌더링을 확인했으며, 이 구성으로 AWS에 다시 배포하는 단계는 검증하지 않았습니다. 직접 실행하려면 AWS 계정, 프론트엔드 빌드 파일, 백엔드 컨테이너 이미지와 고객별 인증 설정이 필요합니다.
