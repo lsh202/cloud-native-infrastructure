@@ -17,6 +17,4 @@ CloudExchange는 AWS EKS에서 실행되는 멀티 클라우드 프로비저닝 
 | `helm/crossplane`, `*-customer-setup` | 고객용 AWS·Azure·GCP 리소스 정의와 온보딩 도구 |
 | `reference/crossplane-earlier` | 기존 중복 디렉터리에만 있던 다른 버전의 고객 프로비저닝 정의. 자동 동기화 범위 밖에 보관 |
 
-[설계와 배포 순서](docs/architecture.md) · [실제 코드로 읽는 Terraform 문법](docs/terraform-guide.md)
-
 제출본에서 내부 ALB 경로를 정리했다. 과거에 어떤 구성이 배포되었는지는 이 브랜치만으로 입증할 수 없다. 기본 범위는 코드·설계 검토이며 실제 적용에는 AWS 계정, 프론트 빌드, 실행 가능한 백엔드 이미지와 고객별 인증 설정이 필요하다.
