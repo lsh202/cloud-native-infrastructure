@@ -1,0 +1,7 @@
+auth:
+  database: project
+  username: app
+  existingSecret: mysql-auth
+primary:
+  persistence:
+    storageClass: gp3

@@ -1,16 +1,14 @@
-# --- Prometheus ---
 prometheus:
   enabled: true
   service:
-    type: NodePort
-    nodePort: 30092   # 필요 없으면 삭제(임의 할당)
+    type: ClusterIP
     port: 9090
   prometheusSpec:
     retention: 15d
     scrapeInterval: 30s
     evaluationInterval: 30s
     externalLabels:
-      cluster: aws-ec2
+      cluster: eks
     resources:
       requests:
         cpu: 200m
@@ -22,17 +20,15 @@ prometheus:
       volumeClaimTemplate:
         spec:
           accessModes: ["ReadWriteOnce"]
-          storageClassName: local-path
+          storageClassName: gp3
           resources:
             requests:
               storage: 20Gi
 
-# --- Alertmanager ---
 alertmanager:
   enabled: true
   service:
-    type: NodePort
-    nodePort: 30093
+    type: ClusterIP
     port: 9093
   alertmanagerSpec:
     resources:
@@ -46,23 +42,20 @@ alertmanager:
       volumeClaimTemplate:
         spec:
           accessModes: ["ReadWriteOnce"]
-          storageClassName: local-path
+          storageClassName: gp3
           resources:
             requests:
               storage: 5Gi
 
-# --- Grafana ---
 grafana:
   enabled: true
   adminUser: admin
-  adminPassword: "your-prometheus-admin-password"   # 운영은 Secret로 대체 권장
   service:
-    type: NodePort
-    nodePort: 30090
-    port: 80                   
+    type: ClusterIP
+    port: 80
   persistence:
     enabled: true
-    storageClassName: local-path
+    storageClassName: gp3
     size: 5Gi
   resources:
     requests:
@@ -77,7 +70,6 @@ grafana:
     datasources:
       enabled: true
 
-# --- kube-state-metrics / node-exporter ---
 kube-state-metrics:
   resources:
     requests:
@@ -96,7 +88,6 @@ prometheus-node-exporter:
       cpu: 150m
       memory: 128Mi
 
-# --- Kubernetes 컴포넌트 메트릭 ---
 kubeApiServer:
   enabled: true
 
@@ -105,18 +96,17 @@ kubeControllerManager:
   service:
     selector:
       component: kube-controller-manager
-  endpoints: []   # 필요 시 직접 endpoint 지정
+  endpoints: []
 
 kubeScheduler:
   enabled: true
   service:
     selector:
       component: kube-scheduler
-  endpoints: []   # 필요 시 직접 endpoint 지정
+  endpoints: []
 
 kubeProxy:
   enabled: false
-
 
 defaultRules:
   rules:

@@ -1,57 +1,21 @@
-# 1. 기존 Helm Chart 값들
-# ----------------------------------------------------
-replicaCount: 1
-
+replicaCount: 2
 image:
-  repository: example-registry/backend
+  repository: kmkhm/kotlin
+  tag: latest
   pullPolicy: Always
-  tag: "latest"
-
 service:
-  type: ClusterIP
-  port: 8080 # Service 포트 (컨테이너 포트 8080)
-
-livenessProbe:
-  httpGet:
-    path: /
-    port: 8080
-readinessProbe:
-  httpGet:
-    path: /
-    port: 8080
-
-# 2. [신규] JWT Secret 참조 설정
-# ----------------------------------------------------
-# (1번에서 생성한 Secret의 metadata.name과 일치해야 함)
-existingJwtSecret:
-  name: backend-jwt-secrets
-
-
-# 3. [신규] ConfigMap으로 주입될 모든 비-민감성 환경변수
-# ----------------------------------------------------
+  port: 8080
+ingress:
+  securityGroup: ""
+  healthPath: /v3/api-docs
 configEnv:
-  # JPA 상세 설정 (DB연결 정보는 Deployment.yaml에 하드코딩됨)
-  SPRING_JPA_HIBERNATE_FORMAT_SQL: "true"
-  SPRING_JPA_SHOW_SQL: "true"
-  
-  # Redis (K8s 서비스 이름으로 변경)
-  SPRING_DATA_REDIS_HOST: "redis.example.com" # (실제 Redis 서비스 주소)
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql.database.svc.cluster.local:5432/platform
+  SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
+  SPRING_JPA_DATABASE_PLATFORM: org.hibernate.dialect.PostgreSQLDialect
+  SPRING_JPA_HIBERNATE_DDL_AUTO: update
+  SPRING_DATA_REDIS_HOST: redis-master.redis.svc.cluster.local
   SPRING_DATA_REDIS_PORT: "6379"
-
-  # JWT 만료 시간 (시크릿 키는 Secret에서 로드)
   JWT_ACCESS_TOKEN_EXPIRATION: "3600000"
   JWT_REFRESH_TOKEN_EXPIRATION: "604800000"
-
-  # Springdoc
-  SPRINGDOC_API_DOCS_PATH: "/v3/api-docs"
   SPRINGDOC_API_DOCS_ENABLED: "true"
-  SPRINGDOC_SWAGGER_UI_PATH: "/swagger-ui.html"
-  SPRINGDOC_SWAGGER_UI_ENABLED: "true"
-
-# (기타 values.yaml 값들...)
-serviceAccount:
-  create: true
-resources: {}
-nodeSelector: {}
-tolerations: []
-affinity: {}
+  SPRINGDOC_API_DOCS_PATH: /v3/api-docs

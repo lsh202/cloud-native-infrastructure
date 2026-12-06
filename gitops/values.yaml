@@ -1,0 +1,14 @@
+repoURL: https://github.com/lsh202/cloud-native-infrastructure.git
+revision: master
+cluster: cloudexchange
+region: ap-northeast-2
+vpcId: ""
+albSecurityGroup: ""
+albRole: ""
+autoscalerRole: ""
+mysqlEnabled: false
+harborEnabled: false
+customerDefinitions:
+  aws: false
+  azure: false
+  gcp: false

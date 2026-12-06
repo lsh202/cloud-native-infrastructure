@@ -1,0 +1,19 @@
+expose:
+  type: clusterIP
+  tls:
+    enabled: false
+externalURL: http://harbor.harbor.svc.cluster.local
+existingSecretAdminPassword: harbor-admin
+persistence:
+  persistentVolumeClaim:
+    registry:
+      storageClass: gp3
+    jobservice:
+      jobLog:
+        storageClass: gp3
+    database:
+      storageClass: gp3
+    redis:
+      storageClass: gp3
+    trivy:
+      storageClass: gp3
