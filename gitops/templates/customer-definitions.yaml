@@ -1,0 +1,336 @@
+{{- if or .Values.customerDefinitions.aws .Values.customerDefinitions.azure .Values.customerDefinitions.gcp }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-shared-functions
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/aws/aws_providers_functions
+    directory:
+      include: 'function-list.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.aws }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-aws-providers
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/aws/aws_providers_functions
+    directory:
+      include: 'provider-list.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.aws }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-aws-xrds
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/aws/aws-xrds
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.aws }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-aws-compositions
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/aws/aws-composition
+    directory:
+      include: '{eks-composition-v2.yaml,s3-composition.yaml,vpc-composition.yaml}'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.azure }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-azure-providers
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/azure/azure_provider
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.azure }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-azure-xrds
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/azure/azure_xrds
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.azure }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-azure-compositions
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/azure/azure_composition
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.gcp }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-gcp-runtime
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/gcp
+    directory:
+      include: 'deploymentRuntieconfig.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.gcp }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-gcp-providers
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/gcp/providers_functions
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.gcp }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-gcp-xrds
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/gcp/gcp-xrds
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.gcp }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-gcp-compositions
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: helm/crossplane/gcp/gcp-composition
+    directory:
+      include: '*.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- if .Values.customerDefinitions.aws }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: customer-aws-s3-provider
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: crossplane-system
+  source:
+    repoURL: {{ .Values.repoURL | quote }}
+    targetRevision: {{ .Values.revision | quote }}
+    path: manifests/customer-aws-s3
+    directory:
+      include: 'provider.yaml'
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+    retry:
+      limit: 5
+    syncOptions:
+      - ServerSideApply=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}

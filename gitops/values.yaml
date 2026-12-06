@@ -8,3 +8,7 @@ albRole: ""
 autoscalerRole: ""
 mysqlEnabled: false
 harborEnabled: false
+customerDefinitions:
+  aws: false
+  azure: false
+  gcp: false

@@ -1,4 +1,3 @@
-
 prometheus:
   enabled: true
   service:
@@ -26,7 +25,6 @@ prometheus:
             requests:
               storage: 20Gi
 
-
 alertmanager:
   enabled: true
   service:
@@ -49,13 +47,12 @@ alertmanager:
             requests:
               storage: 5Gi
 
-
 grafana:
   enabled: true
   adminUser: admin
   service:
     type: ClusterIP
-    port: 80                   
+    port: 80
   persistence:
     enabled: true
     storageClassName: gp3
@@ -72,7 +69,6 @@ grafana:
       enabled: true
     datasources:
       enabled: true
-
 
 kube-state-metrics:
   resources:
@@ -91,7 +87,6 @@ prometheus-node-exporter:
     limits:
       cpu: 150m
       memory: 128Mi
-
 
 kubeApiServer:
   enabled: true
@@ -112,7 +107,6 @@ kubeScheduler:
 
 kubeProxy:
   enabled: false
-
 
 defaultRules:
   rules:

@@ -27,6 +27,6 @@ jobs:
       - name: Render application charts with review inputs
         run: |
           helm lint gitops --set vpcId=vpc-test,albSecurityGroup=sg-test,albRole=role-test,autoscalerRole=role-test
-          helm template platform gitops --set vpcId=vpc-test,albSecurityGroup=sg-test,albRole=role-test,autoscalerRole=role-test,mysqlEnabled=true,harborEnabled=true >/dev/null
+          helm template platform gitops --set vpcId=vpc-test,albSecurityGroup=sg-test,albRole=role-test,autoscalerRole=role-test,mysqlEnabled=true,harborEnabled=true,customerDefinitions.aws=true,customerDefinitions.azure=true,customerDefinitions.gcp=true >/dev/null
           helm lint helm/backend --set ingress.securityGroup=sg-test
           helm template backend helm/backend --set ingress.securityGroup=sg-test >/dev/null

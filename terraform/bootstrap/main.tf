@@ -66,9 +66,14 @@ resource "helm_release" "argocd" {
           targetRevision = var.revision
           path           = "gitops"
           helm = { valuesObject = {
-            repoURL = var.repo_url, revision = var.revision, cluster = local.platform.name
-            region = local.platform.region, vpcId = local.platform.vpc_id, albSecurityGroup = local.platform.alb_sg
-            albRole = local.platform.roles.alb, autoscalerRole = local.platform.roles.autoscaler
+            repoURL          = var.repo_url
+            revision         = var.revision
+            cluster          = local.platform.name
+            region           = local.platform.region
+            vpcId            = local.platform.vpc_id
+            albSecurityGroup = local.platform.alb_sg
+            albRole          = local.platform.roles.alb
+            autoscalerRole   = local.platform.roles.autoscaler
           } }
         }
         syncPolicy = { automated = { prune = true, selfHeal = true } }
