@@ -42,7 +42,7 @@ variable "repo_url" {
 
 variable "revision" {
   type    = string
-  default = "submission/eks-internal-alb"
+  default = "master"
 }
 
 resource "helm_release" "argocd" {
