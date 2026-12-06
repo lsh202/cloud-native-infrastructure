@@ -1,0 +1,10 @@
+repoURL: https://github.com/lsh202/cloud-native-infrastructure.git
+revision: submission/eks-internal-alb
+cluster: cloudexchange
+region: ap-northeast-2
+vpcId: ""
+albSecurityGroup: ""
+albRole: ""
+autoscalerRole: ""
+mysqlEnabled: false
+harborEnabled: false

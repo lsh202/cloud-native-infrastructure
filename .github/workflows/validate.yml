@@ -1,0 +1,32 @@
+name: Validate submission
+on:
+  push:
+    branches: [submission/eks-internal-alb]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - name: Validate independent Terraform roots
+        run: |
+          for root in platform bootstrap api; do
+            terraform -chdir=terraform/$root init -backend=false
+            terraform -chdir=terraform/$root validate
+          done
+      - name: Check Terraform formatting
+        run: terraform fmt -check -diff -recursive terraform
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - name: Render application charts with review inputs
+        run: |
+          helm lint gitops --set vpcId=vpc-test,albSecurityGroup=sg-test,albRole=role-test,autoscalerRole=role-test
+          helm template platform gitops --set vpcId=vpc-test,albSecurityGroup=sg-test,albRole=role-test,autoscalerRole=role-test,mysqlEnabled=true,harborEnabled=true >/dev/null
+          helm lint helm/backend --set ingress.securityGroup=sg-test
+          helm template backend helm/backend --set ingress.securityGroup=sg-test >/dev/null

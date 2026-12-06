@@ -2,13 +2,15 @@ architecture: standalone
 
 auth:
   enabled: true
-  password: ""
+  existingSecret: redis-auth
+  existingSecretPasswordKey: redis-password
+
 
 master:
   persistence:
     enabled: true
     size: 5Gi
-    storageClass: local-path
+    storageClass: gp3
   resources:
     requests:
       cpu: 100m
